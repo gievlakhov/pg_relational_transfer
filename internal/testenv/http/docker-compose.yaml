@@ -1,0 +1,44 @@
+name: pgrt_http
+
+x-http: &http
+  build:
+    context: .
+    dockerfile: internal/testenv/http/Dockerfile
+  depends_on:
+    postgres:
+      condition: service_healthy
+  healthcheck:
+    test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/health"]
+    interval: 1s
+    timeout: 3s
+    retries: 20
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_PASSWORD: demo
+    ports:
+      - "127.0.0.1:55432:5432"
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_slot_wal_keep_size=1GB"]
+    volumes:
+      - ./.volumes/pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "postgres"]
+      interval: 2s
+      retries: 15
+
+  source-http:
+    <<: *http
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      DATABASE_URL: postgres://postgres:demo@postgres/source?sslmode=disable
+
+  target-http:
+    <<: *http
+    ports:
+      - "127.0.0.1:8081:8080"
+    environment:
+      DATABASE_URL: postgres://postgres:demo@postgres/target?sslmode=disable
+
